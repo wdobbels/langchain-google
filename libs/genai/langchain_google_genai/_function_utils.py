@@ -571,7 +571,8 @@ def safe_import(module_name: str, attribute_name: str = "") -> bool:
         return False
 
 
-def replace_defs_in_schema(original_schema: dict, defs: Optional[dict] = None) -> dict:
+# TODO: replace Any by typevar
+def replace_defs_in_schema(original_schema: Any, defs: Optional[dict] = None) -> Any:
     """Given an OpenAPI schema with a property '$defs' replaces all occurrences of
     referenced items in the dictionary.
 
@@ -587,25 +588,23 @@ def replace_defs_in_schema(original_schema: dict, defs: Optional[dict] = None) -
     if new_defs is None or not isinstance(new_defs, dict):
         return original_schema.copy()
 
+    if isinstance(original_schema, list):
+        return [replace_defs_in_schema(item, defs=new_defs) for item in original_schema]
+    if not isinstance(original_schema, dict):
+        return original_schema
+
     resulting_schema = {}
 
     for key, value in original_schema.items():
         if key == "$defs":
             continue
 
-        if not isinstance(value, dict):
-            resulting_schema[key] = value
-        elif "$ref" in value:
-            new_value = value.copy()
-
-            path = new_value.pop("$ref")
-            def_key = _get_def_key_from_schema_path(path)
+        if key == "$ref":
+            def_key = _get_def_key_from_schema_path(value)
             new_item = new_defs.get(def_key)
-
             assert isinstance(new_item, dict)
-            new_value.update(new_item)
-
-            resulting_schema[key] = replace_defs_in_schema(new_value, defs=new_defs)
+            # Todo: could do the replace_defs_in_schema one time for new_defs, so we replace hierarchical references, then don't need to do it here anymore
+            resulting_schema.update(replace_defs_in_schema(new_item, defs=new_defs))
         else:
             resulting_schema[key] = replace_defs_in_schema(value, defs=new_defs)
 
