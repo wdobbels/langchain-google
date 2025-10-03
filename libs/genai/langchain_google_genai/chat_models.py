@@ -2165,7 +2165,7 @@ class ChatGoogleGenerativeAI(_BaseGoogleGenerativeAI, BaseChatModel):
         self,
         schema: Union[Dict, Type[BaseModel]],
         method: Optional[
-            Literal["function_calling", "json_mode", "json_schema"]
+            Literal["function_calling", "json_mode", "json_schema", "json_schema_full"]
         ] = "function_calling",
         *,
         include_raw: bool = False,
@@ -2178,7 +2178,11 @@ class ChatGoogleGenerativeAI(_BaseGoogleGenerativeAI, BaseChatModel):
 
         parser: OutputParserLike
 
-        if method in ("json_mode", "json_schema"):  # `json_schema` preferred
+        if method in (
+            "json_mode",
+            "json_schema",
+            "json_schema_full",
+        ):  # `json_schema` preferred
             if isinstance(schema, type) and is_basemodel_subclass(schema):
                 if issubclass(schema, BaseModelV1):
                     schema_json = schema.schema()
@@ -2195,17 +2199,21 @@ class ChatGoogleGenerativeAI(_BaseGoogleGenerativeAI, BaseChatModel):
                     raise ValueError(msg)
                 parser = JsonOutputParser()
 
-            # Resolve refs in schema because they are not supported
-            # by the Gemini API.
-            schema_json = replace_defs_in_schema(schema_json)
+            if method == "json_schema_full":
+                kwargs = {"response_json_schema": schema_json}
+            else:
+                # Resolve refs in schema because they are not supported
+                # by the Gemini OpenAPI.
+                schema_json = replace_defs_in_schema(schema_json)
+                kwargs = {"response_schema": schema_json}
 
             llm = self.bind(
                 response_mime_type="application/json",
-                response_schema=schema_json,
                 ls_structured_output_format={
                     "kwargs": {"method": method},
                     "schema": schema_json,
                 },
+                **kwargs,
             )
         else:
             tool_name = _get_tool_name(schema)  # type: ignore[arg-type]
